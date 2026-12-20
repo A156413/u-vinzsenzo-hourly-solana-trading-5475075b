@@ -92,7 +92,16 @@ def target_weights(state):
     # Rank by 12-bar momentum; a still-rising last 6 bars breaks near-ties
     # and confirms the move has not already rolled over.
     scored.sort(key=lambda x: (-(x[1] + 0.25 * x[2]), x[0]))
-    chosen = [s for s, r12, _ in scored if r12 > 0][:TOP_N]
+    # Rollover guard: a symbol can still show a positive 12-bar return after
+    # its move has already turned down hard.  Skip names whose last 6 bars
+    # fell more than 3% -- rotating into them buys the first leg of a
+    # reversal and then waits a full 12-bar block for the next rotation to
+    # undo it.  The freed weight stays in cash via the exposure split below
+    # (fewer chosen names, same per-name cap), which is the cheaper error
+    # in a 72-bar window with no warm-up history.
+    rollover_floor = -0.03
+    chosen = [s for s, r12, r6 in scored
+              if r12 > 0 and r6 >= rollover_floor][:TOP_N]
     if not chosen:
         return {}
     exposure = BULL_EXPOSURE if median_r12 > 0 else BEAR_EXPOSURE
